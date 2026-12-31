@@ -20,100 +20,45 @@ from src.ssh_helper import SSHClient
 logger = logging.getLogger(__name__)
 
 class BackgroundTaskManager:
-    def __init__(self, app=None):
+    def __init__(self, app):
         self.app = app
-        self.running = False
         self.thread = None
         self.last_error = None
-        self._task_lock = threading.Lock()  # Add a lock to prevent concurrent executions
+        self._task_lock = threading.Lock()
+        self._next_check = 0
 
-    def init_app(self, app):
-        self.app = app
-
-    def start(self):
-        """Start the background task manager"""
-        if self.running:
-            logger.info("Task manager already running, not starting again")
-            return
-
-        self.running = True
-        self.thread = threading.Thread(target=self._run_tasks, daemon=True)
-        self.thread.start()
-        logger.info("Background task manager started with thread ID: %s", self.thread.ident)
-
-    def stop(self):
-        """Stop the background task manager"""
-        logger.info("Stopping background task manager...")
-        self.running = False
-        if self.thread and self.thread.is_alive():
-            self.thread.join(timeout=5)
-            if self.thread.is_alive():
-                logger.warning("Thread did not stop gracefully within timeout")
-            else:
-                logger.info("Thread stopped successfully")
-        logger.info("Background task manager stopped")
-
-    def restart(self):
-        """Restart the background task manager"""
-        logger.info("Restarting background task manager...")
-        self.stop()
-        time.sleep(1)  # Give it a moment to fully stop
-        self.start()
-        logger.info("Background task manager restarted")
+    def request_check(self, force=False):
+        """Coalesce requests from visible tabs into one SSH pass every five seconds."""
+        with self._task_lock:
+            if self.thread and self.thread.is_alive():
+                return
+            if not force and time.monotonic() < self._next_check:
+                return
+            self.thread = threading.Thread(target=self._run_once, daemon=True)
+            self.thread.start()
+            self._next_check = time.monotonic() + 5
 
     def get_status(self):
-        """Get the status of the background task manager"""
-        status = {
-            'running': self.running,
-            'thread_alive': self.thread.is_alive() if self.thread else False,
-            'last_error': self.last_error,
-            'thread_id': self.thread.ident if self.thread else None
-        }
-        logger.info("Task manager status: %s", status)
-        return status
+        with self._task_lock:
+            running = bool(self.thread and self.thread.is_alive())
+            return {
+                'running': running,
+                'thread_alive': running,
+                'last_error': self.last_error,
+                'thread_id': self.thread.ident if running else None
+            }
 
-    def _run_tasks(self):
-        """Main task loop"""
-        logger.info("Task loop started in thread ID: %s", threading.current_thread().ident)
-        while self.running:
-            try:
-                # Only process tasks if we can acquire the lock
-                if self._task_lock.acquire(blocking=False):
-                    try:
-                        logger.info("Starting task execution cycle")
-                        # Use a fresh app context
-                        if self.app:
-                            with self.app.app_context():
-                                logger.info("Updating user data")
-                                self._update_user_data()
-                                logger.info("User data update cycle complete")
-                        else:
-                            logger.error("App is not initialized in task manager")
-
-                        self.last_error = None  # Clear error on successful run
-                    finally:
-                        self._task_lock.release()
-                else:
-                    logger.info("Task already running, skipping this cycle")
-            except Exception as e:
-                if self._task_lock.locked():
-                    self._task_lock.release()
-                error_msg = f"Error in background task: {str(e)}"
-                trace = traceback.format_exc()
-                logger.error("%s\n%s", error_msg, trace)
-                self.last_error = {
-                    'message': error_msg,
-                    'trace': trace,
-                    'time': datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-                }
-
-            # Sleep for 10 seconds before next run
-            logger.info("Task cycle finished, sleeping for 10 seconds")
-            for i in range(60):
-                if not self.running:
-                    logger.info("Task loop stopping during sleep")
-                    break
-                time.sleep(1)
+    def _run_once(self):
+        try:
+            with self.app.app_context():
+                self._update_user_data()
+            self.last_error = None
+        except Exception as exc:
+            logger.exception("User data update failed")
+            self.last_error = {
+                'message': str(exc),
+                'time': datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+            }
 
     def _update_user_data(self):
         """Update data for all valid users"""
@@ -286,3 +231,4 @@ class BackgroundTaskManager:
         except Exception as e:
             logger.error(f"Error in user data update: {str(e)}\n{traceback.format_exc()}")
             db.session.rollback()
+            raise

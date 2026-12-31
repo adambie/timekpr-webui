@@ -200,10 +200,10 @@ The main dashboard provides a comprehensive view of all managed users:
 
 ### Background Synchronization
 
-The system continuously monitors and synchronizes:
+A visible, signed-in page requests an SSH check on opening or returning to the tab and every five seconds thereafter. Automatic checks run at most once every five seconds per server process. With all tabs hidden or closed, an ongoing check can finish, then collection and retries pause until a page is visible again. Usage history may have gaps.
 - ✅ **Time adjustments** for offline computers
 - ✅ **Weekly schedule changes**
-- ✅ **Usage data collection** every 10 seconds
+- ✅ **Usage data collection** while the interface is visible
 - ✅ **Automatic retry** for failed connections
 
 #### Sync Status Indicators:
