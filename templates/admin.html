@@ -6,6 +6,7 @@
     <title>TimeKpr webUI Admin Panel</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/availability.js') }}"></script>
 </head>
 <body>
     <div class="dashboard-container">
@@ -17,57 +18,18 @@
             <div class="dashboard-controls">
                 <div class="task-status-container">
                     <span class="status-indicator" id="task-status-indicator">Unknown</span>
-                    <a href="{{ url_for('restart_tasks') }}" class="btn btn-sm btn-secondary btn-icon" title="Restart Background Tasks">
+                    <button type="button" id="check-now" class="btn btn-sm btn-secondary btn-icon" title="Check now">
                         <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                             <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/>
                             <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"/>
                         </svg>
-                    </a>
+                    </button>
                 </div>
                 <a href="{{ url_for('dashboard') }}" class="btn btn-sm btn-secondary">Dashboard</a>
                 <a href="{{ url_for('settings') }}" class="btn btn-sm btn-secondary">Settings</a>
                 <a href="{{ url_for('logout') }}" class="btn btn-sm btn-danger">Logout</a>
             </div>
         </header>
-        
-        <script>
-            // Function to update the task status indicator
-            function updateTaskStatus() {
-                fetch('/api/task-status')
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success) {
-                            const indicator = document.getElementById('task-status-indicator');
-                            const status = data.status;
-                            
-                            if (status.running && status.thread_alive) {
-                                indicator.className = 'status-active';
-                                indicator.textContent = 'Active';
-                            } else {
-                                indicator.className = 'status-inactive';
-                                indicator.textContent = 'Inactive';
-                            }
-                            
-                            // Set tooltip to show last error if any
-                            if (status.last_error) {
-                                indicator.title = `Last error: ${status.last_error.message} at ${status.last_error.time}`;
-                            } else {
-                                indicator.title = 'Background tasks are running normally';
-                            }
-                        }
-                    })
-                    .catch(error => {
-                        console.error('Error fetching task status:', error);
-                        const indicator = document.getElementById('task-status-indicator');
-                        indicator.className = 'status-error';
-                        indicator.textContent = 'Error';
-                    });
-            }
-            
-            // Check status immediately and then every 30 seconds
-            updateTaskStatus();
-            setInterval(updateTaskStatus, 30000);
-        </script>
         
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}

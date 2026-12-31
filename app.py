@@ -43,8 +43,7 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db.init_app(app)
 
 # Initialize background task manager
-task_manager = BackgroundTaskManager()
-task_manager.init_app(app)
+task_manager = BackgroundTaskManager(app)
 
 # Admin username remains hardcoded
 ADMIN_USERNAME = 'admin'
@@ -191,22 +190,15 @@ def get_task_status():
         'status': status
     })
 
-@app.route('/restart-tasks')
-def restart_tasks():
-    """Restart the background task manager"""
+@app.post('/api/check')
+def check_availability():
     if not session.get('logged_in'):
-        flash('Please login first', 'warning')
-        return redirect(url_for('login'))
-    
-    task_manager.restart()
-    flash('Background tasks restarted', 'success')
-    
-    # Redirect back to the referring page
-    referrer = request.referrer
-    if referrer:
-        return redirect(referrer)
-    else:
-        return redirect(url_for('dashboard'))
+        return jsonify(success=False, message='Not authenticated'), 401
+    if not request.is_json:
+        return jsonify(success=False, message='Expected JSON'), 415
+
+    task_manager.request_check(force=request.json.get('force') is True)
+    return jsonify(success=True, status=task_manager.get_status())
 
 @app.route('/logout')
 def logout():
@@ -699,10 +691,6 @@ with app.app_context():
     if not Settings.get_value('admin_password_hash', None) and not Settings.get_value('admin_password', None):
         Settings.set_admin_password('admin')
         print("Admin password initialized")
-    
-    # Start background tasks automatically
-    task_manager.start()
-    print("Background tasks started automatically")
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=False, use_reloader=False)
